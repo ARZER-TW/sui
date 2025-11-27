@@ -29,6 +29,32 @@ use fastcrypto::secp256r1::{
     Secp256r1KeyPair, Secp256r1PublicKey, Secp256r1PublicKeyAsBytes, Secp256r1Signature,
     Secp256r1SignatureAsBytes,
 };
+use fastcrypto::dilithium::{
+    DilithiumKeyPair, DilithiumPublicKey, DilithiumSignature,
+    DILITHIUM_PUBLIC_KEY_LENGTH, DILITHIUM_SIGNATURE_LENGTH,
+};
+
+/// Wrapper for Dilithium public key bytes (Post-Quantum)
+/// Dilithium 公鑰位元組包裝器（後量子密碼學）
+/// Note: Using Vec<u8> instead of fixed array due to serde limitations with large arrays
+/// 注意：由於 serde 對大數組的限制，使用 Vec<u8> 而非固定大小數組
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+pub struct DilithiumPublicKeyAsBytes(
+    #[schemars(with = "Base64")]
+    pub Vec<u8>
+);
+
+impl From<&DilithiumPublicKey> for DilithiumPublicKeyAsBytes {
+    fn from(pk: &DilithiumPublicKey) -> Self {
+        DilithiumPublicKeyAsBytes(pk.as_ref().to_vec())
+    }
+}
+
+impl AsRef<[u8]> for DilithiumPublicKeyAsBytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
 pub use fastcrypto::traits::KeyPair as KeypairTraits;
 pub use fastcrypto::traits::Signer;
 pub use fastcrypto::traits::{
@@ -137,6 +163,7 @@ pub enum SuiKeyPair {
     Ed25519(Ed25519KeyPair),
     Secp256k1(Secp256k1KeyPair),
     Secp256r1(Secp256r1KeyPair),
+    Dilithium(DilithiumKeyPair), // Post-Quantum / 後量子
 }
 
 impl SuiKeyPair {
@@ -145,6 +172,7 @@ impl SuiKeyPair {
             SuiKeyPair::Ed25519(kp) => PublicKey::Ed25519(kp.public().into()),
             SuiKeyPair::Secp256k1(kp) => PublicKey::Secp256k1(kp.public().into()),
             SuiKeyPair::Secp256r1(kp) => PublicKey::Secp256r1(kp.public().into()),
+            SuiKeyPair::Dilithium(kp) => PublicKey::Dilithium(kp.public().into()), // Post-Quantum / 後量子
         }
     }
 
@@ -153,6 +181,7 @@ impl SuiKeyPair {
             SuiKeyPair::Ed25519(kp) => kp.copy().into(),
             SuiKeyPair::Secp256k1(kp) => kp.copy().into(),
             SuiKeyPair::Secp256r1(kp) => kp.copy().into(),
+            SuiKeyPair::Dilithium(kp) => kp.copy().into(), // Post-Quantum / 後量子
         }
     }
 }
@@ -163,6 +192,7 @@ impl Signer<Signature> for SuiKeyPair {
             SuiKeyPair::Ed25519(kp) => kp.sign(msg),
             SuiKeyPair::Secp256k1(kp) => kp.sign(msg),
             SuiKeyPair::Secp256r1(kp) => kp.sign(msg),
+            SuiKeyPair::Dilithium(kp) => kp.sign(msg), // Post-Quantum / 後量子
         }
     }
 }
@@ -192,6 +222,10 @@ impl SuiKeyPair {
             SuiKeyPair::Secp256r1(kp) => {
                 bytes.extend_from_slice(kp.as_bytes());
             }
+            SuiKeyPair::Dilithium(kp) => {
+                // Post-Quantum Dilithium / 後量子 Dilithium
+                bytes.extend_from_slice(kp.as_bytes());
+            }
         }
         bytes
     }
@@ -213,6 +247,12 @@ impl SuiKeyPair {
                         bytes.get(1..).ok_or_else(|| eyre!("Invalid length"))?,
                     )?))
                 }
+                // Post-Quantum Dilithium / 後量子 Dilithium
+                SignatureScheme::Dilithium => {
+                    Ok(SuiKeyPair::Dilithium(DilithiumKeyPair::from_bytes(
+                        bytes.get(1..).ok_or_else(|| eyre!("Invalid length"))?,
+                    )?))
+                }
                 _ => Err(eyre!("Invalid flag byte")),
             },
             _ => Err(eyre!("Invalid bytes")),
@@ -224,6 +264,7 @@ impl SuiKeyPair {
             SuiKeyPair::Ed25519(kp) => kp.as_bytes().to_vec(),
             SuiKeyPair::Secp256k1(kp) => kp.as_bytes().to_vec(),
             SuiKeyPair::Secp256r1(kp) => kp.as_bytes().to_vec(),
+            SuiKeyPair::Dilithium(kp) => kp.as_bytes().to_vec(), // Post-Quantum / 後量子
         }
     }
 
@@ -267,6 +308,7 @@ pub enum PublicKey {
     Secp256r1(Secp256r1PublicKeyAsBytes),
     ZkLogin(ZkLoginPublicIdentifier),
     Passkey(Secp256r1PublicKeyAsBytes),
+    Dilithium(DilithiumPublicKeyAsBytes), // Post-Quantum / 後量子
 }
 
 /// A wrapper struct to retrofit in [enum PublicKey] for zkLogin.
@@ -294,6 +336,7 @@ impl AsRef<[u8]> for PublicKey {
             PublicKey::Secp256r1(pk) => &pk.0,
             PublicKey::ZkLogin(z) => &z.0,
             PublicKey::Passkey(pk) => &pk.0,
+            PublicKey::Dilithium(pk) => &pk.0, // Post-Quantum / 後量子
         }
     }
 }
@@ -331,6 +374,12 @@ impl EncodeDecodeBase64 for PublicKey {
                         FastCryptoError::InputLengthWrong(Secp256r1PublicKey::LENGTH + 1),
                     )?)?;
                     Ok(PublicKey::Passkey((&pk).into()))
+                } else if x == &SignatureScheme::Dilithium.flag() {
+                    // Post-Quantum Dilithium / 後量子 Dilithium
+                    let pk = DilithiumPublicKey::from_bytes(bytes.get(1..).ok_or(
+                        FastCryptoError::InputLengthWrong(DilithiumPublicKey::LENGTH + 1),
+                    )?)?;
+                    Ok(PublicKey::Dilithium((&pk).into()))
                 } else {
                     Err(FastCryptoError::InvalidInput)
                 }
@@ -362,6 +411,10 @@ impl PublicKey {
             SignatureScheme::PasskeyAuthenticator => Ok(PublicKey::Passkey(
                 (&Secp256r1PublicKey::from_bytes(key_bytes)?).into(),
             )),
+            // Post-Quantum Dilithium / 後量子 Dilithium
+            SignatureScheme::Dilithium => Ok(PublicKey::Dilithium(
+                (&DilithiumPublicKey::from_bytes(key_bytes)?).into(),
+            )),
             _ => Err(eyre!("Unsupported curve")),
         }
     }
@@ -373,6 +426,7 @@ impl PublicKey {
             PublicKey::Secp256r1(_) => Secp256r1SuiSignature::SCHEME,
             PublicKey::ZkLogin(_) => SignatureScheme::ZkLoginAuthenticator,
             PublicKey::Passkey(_) => SignatureScheme::PasskeyAuthenticator,
+            PublicKey::Dilithium(_) => DilithiumSuiSignature::SCHEME, // Post-Quantum / 後量子
         }
     }
 
@@ -672,13 +726,14 @@ where
 // Account Signatures
 //
 
-// Enums for signature scheme signatures
+// Enums for signature scheme signatures / 簽名方案枚舉
 #[enum_dispatch]
 #[derive(Clone, JsonSchema, Debug, PartialEq, Eq, Hash)]
 pub enum Signature {
     Ed25519SuiSignature,
     Secp256k1SuiSignature,
     Secp256r1SuiSignature,
+    DilithiumSuiSignature, // Post-Quantum / 後量子
 }
 
 impl Serialize for Signature {
@@ -743,6 +798,7 @@ impl AsRef<[u8]> for Signature {
             Signature::Ed25519SuiSignature(sig) => sig.as_ref(),
             Signature::Secp256k1SuiSignature(sig) => sig.as_ref(),
             Signature::Secp256r1SuiSignature(sig) => sig.as_ref(),
+            Signature::DilithiumSuiSignature(sig) => sig.as_ref(), // Post-Quantum / 後量子
         }
     }
 }
@@ -752,6 +808,7 @@ impl AsMut<[u8]> for Signature {
             Signature::Ed25519SuiSignature(sig) => sig.as_mut(),
             Signature::Secp256k1SuiSignature(sig) => sig.as_mut(),
             Signature::Secp256r1SuiSignature(sig) => sig.as_mut(),
+            Signature::DilithiumSuiSignature(sig) => sig.as_mut(), // Post-Quantum / 後量子
         }
     }
 }
@@ -766,6 +823,9 @@ impl ToFromBytes for Signature {
                     Ok(<Secp256k1SuiSignature as ToFromBytes>::from_bytes(bytes)?.into())
                 } else if x == &Secp256r1SuiSignature::SCHEME.flag() {
                     Ok(<Secp256r1SuiSignature as ToFromBytes>::from_bytes(bytes)?.into())
+                } else if x == &DilithiumSuiSignature::SCHEME.flag() {
+                    // Post-Quantum Dilithium signature / 後量子 Dilithium 簽名
+                    Ok(<DilithiumSuiSignature as ToFromBytes>::from_bytes(bytes)?.into())
                 } else {
                     Err(FastCryptoError::InvalidInput)
                 }
@@ -911,6 +971,56 @@ impl ToFromBytes for Secp256r1SuiSignature {
 impl Signer<Signature> for Secp256r1KeyPair {
     fn sign(&self, msg: &[u8]) -> Signature {
         Secp256r1SuiSignature::new(self, msg).into()
+    }
+}
+
+//
+// Dilithium Sui Signature port (Post-Quantum)
+// Dilithium Sui 簽名（後量子密碼學）
+//
+#[serde_as]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Hash, AsRef, AsMut)]
+#[as_ref(forward)]
+#[as_mut(forward)]
+pub struct DilithiumSuiSignature(
+    #[schemars(with = "Base64")]
+    #[serde_as(as = "Readable<Base64, Bytes>")]
+    [u8; DILITHIUM_PUBLIC_KEY_LENGTH + DILITHIUM_SIGNATURE_LENGTH + 1],
+);
+
+// Implementation useful for simplify testing when mock signature is needed
+// 用於簡化測試時需要模擬簽名的實作
+impl Default for DilithiumSuiSignature {
+    fn default() -> Self {
+        Self([0; DILITHIUM_PUBLIC_KEY_LENGTH + DILITHIUM_SIGNATURE_LENGTH + 1])
+    }
+}
+
+impl SuiSignatureInner for DilithiumSuiSignature {
+    type Sig = DilithiumSignature;
+    type PubKey = DilithiumPublicKey;
+    type KeyPair = DilithiumKeyPair;
+    const LENGTH: usize = DILITHIUM_PUBLIC_KEY_LENGTH + DILITHIUM_SIGNATURE_LENGTH + 1;
+}
+
+impl SuiPublicKey for DilithiumPublicKey {
+    const SIGNATURE_SCHEME: SignatureScheme = SignatureScheme::Dilithium;
+}
+
+impl ToFromBytes for DilithiumSuiSignature {
+    fn from_bytes(bytes: &[u8]) -> Result<Self, FastCryptoError> {
+        if bytes.len() != Self::LENGTH {
+            return Err(FastCryptoError::InputLengthWrong(Self::LENGTH));
+        }
+        let mut sig_bytes = [0; Self::LENGTH];
+        sig_bytes.copy_from_slice(bytes);
+        Ok(Self(sig_bytes))
+    }
+}
+
+impl Signer<Signature> for DilithiumKeyPair {
+    fn sign(&self, msg: &[u8]) -> Signature {
+        DilithiumSuiSignature::new(self, msg).into()
     }
 }
 
@@ -1677,6 +1787,7 @@ pub enum SignatureScheme {
     MultiSig,
     ZkLoginAuthenticator,
     PasskeyAuthenticator,
+    Dilithium,   //New
 }
 
 impl SignatureScheme {
@@ -1689,6 +1800,7 @@ impl SignatureScheme {
             SignatureScheme::BLS12381 => 0x04, // This is currently not supported for user Sui Address.
             SignatureScheme::ZkLoginAuthenticator => 0x05,
             SignatureScheme::PasskeyAuthenticator => 0x06,
+            SignatureScheme::Dilithium => 0x07, // Post-Quantum signature scheme / 後量子簽名方案
         }
     }
 
@@ -1708,6 +1820,7 @@ impl SignatureScheme {
             0x04 => Ok(SignatureScheme::BLS12381),
             0x05 => Ok(SignatureScheme::ZkLoginAuthenticator),
             0x06 => Ok(SignatureScheme::PasskeyAuthenticator),
+            0x07 => Ok(SignatureScheme::Dilithium), // Post-Quantum / 後量子
             _ => Err(SuiErrorKind::KeyConversionError("Invalid key scheme".to_string()).into()),
         }
     }

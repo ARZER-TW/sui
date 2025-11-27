@@ -1421,6 +1421,10 @@ impl From<crate::crypto::SignatureScheme> for SignatureScheme {
             S::MultiSig => Self::Multisig,
             S::ZkLoginAuthenticator => Self::Zklogin,
             S::PasskeyAuthenticator => Self::Passkey,
+            // Post-Quantum Dilithium - not yet supported in RPC proto / 後量子 Dilithium - RPC proto 尚未支援
+            S::Dilithium => {
+                panic!("Dilithium signature scheme not yet supported in RPC proto")
+            }
         }
     }
 }
@@ -1475,7 +1479,8 @@ impl From<&crate::crypto::PublicKey> for MultisigMemberPublicKey {
             crate::crypto::PublicKey::Ed25519(_)
             | crate::crypto::PublicKey::Secp256k1(_)
             | crate::crypto::PublicKey::Secp256r1(_)
-            | crate::crypto::PublicKey::Passkey(_) => {
+            | crate::crypto::PublicKey::Passkey(_)
+            | crate::crypto::PublicKey::Dilithium(_) => { // Post-Quantum / 後量子
                 message.public_key = Some(value.as_ref().to_vec().into());
             }
             crate::crypto::PublicKey::ZkLogin(z) => {

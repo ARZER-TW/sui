@@ -1097,6 +1097,10 @@ impl TryFrom<crate::crypto::PublicKey> for MultisigMemberPublicKey {
             crate::crypto::PublicKey::Passkey(p) => {
                 Self::Passkey(PasskeyPublicKey::new(Secp256r1PublicKey::new(p.0)))
             }
+            // Post-Quantum Dilithium - not yet supported in SDK types / 後量子 Dilithium - SDK 類型尚未支援
+            crate::crypto::PublicKey::Dilithium(_) => {
+                return Err(SdkTypeConversionError("Dilithium public key not yet supported in SDK types".to_string()));
+            }
         }
         .pipe(Ok)
     }
@@ -1155,6 +1159,10 @@ impl TryFrom<crate::crypto::Signature> for SimpleSignature {
                     )?,
                 }
             }
+            // Post-Quantum Dilithium - not yet supported in SDK types / 後量子 Dilithium - SDK 類型尚未支援
+            crate::crypto::Signature::DilithiumSuiSignature(_) => {
+                return Err(SdkTypeConversionError("Dilithium signature not yet supported in SDK types".to_string()));
+            }
         }
         .pipe(Ok)
     }
@@ -1170,6 +1178,10 @@ impl From<crate::crypto::SignatureScheme> for SignatureScheme {
             crate::crypto::SignatureScheme::MultiSig => Self::Multisig,
             crate::crypto::SignatureScheme::ZkLoginAuthenticator => Self::ZkLogin,
             crate::crypto::SignatureScheme::PasskeyAuthenticator => Self::Passkey,
+            // Post-Quantum Dilithium - not yet supported in SDK types / 後量子 Dilithium - SDK 類型尚未支援
+            crate::crypto::SignatureScheme::Dilithium => {
+                panic!("Dilithium signature scheme not yet supported in SDK types")
+            }
         }
     }
 }
