@@ -64,7 +64,9 @@ pub fn derive_key_pair_from_path(
         SignatureScheme::BLS12381
         | SignatureScheme::MultiSig
         | SignatureScheme::ZkLoginAuthenticator
-        | SignatureScheme::PasskeyAuthenticator => Err(SuiErrorKind::UnsupportedFeatureError {
+        | SignatureScheme::PasskeyAuthenticator
+        | SignatureScheme::Dilithium => Err(SuiErrorKind::UnsupportedFeatureError {
+            // Dilithium does not support BIP39 mnemonic derivation / Dilithium 不支援 BIP39 助記詞派生
             error: format!("key derivation not supported {:?}", key_scheme),
         }
         .into()),
@@ -178,7 +180,9 @@ pub fn validate_path(
         SignatureScheme::BLS12381
         | SignatureScheme::MultiSig
         | SignatureScheme::ZkLoginAuthenticator
-        | SignatureScheme::PasskeyAuthenticator => Err(SuiErrorKind::UnsupportedFeatureError {
+        | SignatureScheme::PasskeyAuthenticator
+        | SignatureScheme::Dilithium => Err(SuiErrorKind::UnsupportedFeatureError {
+            // Dilithium does not support BIP39 path derivation / Dilithium 不支援 BIP39 路徑派生
             error: format!("key derivation not supported {:?}", key_scheme),
         }
         .into()),

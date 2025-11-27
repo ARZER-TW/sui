@@ -9,6 +9,7 @@ use aws_sdk_kms::{
 };
 use bip32::DerivationPath;
 use clap::*;
+use fastcrypto::dilithium::DilithiumKeyPair;
 use fastcrypto::ed25519::Ed25519KeyPair;
 use fastcrypto::encoding::{Base64, Encoding, Hex};
 use fastcrypto::hash::HashFunction;
@@ -608,6 +609,25 @@ impl KeyToolCommand {
                         peer_id: None,
                     })
                 }
+                // Post-Quantum Dilithium: Generate random keypair (no BIP39 support)
+                // 後量子 Dilithium：直接隨機生成密鑰對（不支援 BIP39）
+                SignatureScheme::Dilithium => {
+                    let mut rng = StdRng::from_entropy();
+                    let kp = DilithiumKeyPair::generate(&mut rng);
+                    let skp = SuiKeyPair::Dilithium(kp);
+                    let sui_address = SuiAddress::from(&skp.public());
+                    let file = format!("dilithium-{sui_address}.key");
+                    write_keypair_to_file(&skp, file)?;
+                    CommandOutput::Generate(Key {
+                        alias: None,
+                        sui_address,
+                        public_base64_key: skp.public().encode_base64(),
+                        key_scheme: key_scheme.to_string(),
+                        flag: SignatureScheme::Dilithium.flag(),
+                        mnemonic: None,  // Dilithium does not support mnemonic / Dilithium 不支援助記詞
+                        peer_id: None,
+                    })
+                }
                 _ => {
                     let (sui_address, skp, _scheme, phrase) =
                         generate_new_key(key_scheme, derivation_path, word_length)?;
@@ -709,6 +729,7 @@ impl KeyToolCommand {
                             SuiKeyPair::Ed25519(kp) => kp.encode_base64(),
                             SuiKeyPair::Secp256k1(kp) => kp.encode_base64(),
                             SuiKeyPair::Secp256r1(kp) => kp.encode_base64(),
+                            SuiKeyPair::Dilithium(kp) => kp.encode_base64(), // Post-Quantum / 後量子
                         };
                         KeypairData {
                             account_keypair: keypair.encode_base64(),

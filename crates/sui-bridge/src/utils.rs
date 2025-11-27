@@ -186,6 +186,11 @@ pub fn examine_key(path: &PathBuf, is_validator_key: bool) -> Result<(), anyhow:
             println!("Secp256r1 key:");
             kp.public().as_bytes().to_vec()
         }
+        SuiKeyPair::Dilithium(kp) => {
+            // Post-Quantum Dilithium key / 後量子 Dilithium 密鑰
+            println!("Dilithium key (Post-Quantum):");
+            kp.public().as_bytes().to_vec()
+        }
     };
     println!("Corresponding Sui address: {:?}", sui_address);
     println!("Corresponding PublicKey: {:?}", Hex::encode(pubkey));
