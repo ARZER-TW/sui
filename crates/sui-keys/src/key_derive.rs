@@ -5,6 +5,7 @@ use anyhow::anyhow;
 use bip32::{ChildNumber, DerivationPath, XPrv};
 
 use bip39::{Language, Mnemonic, MnemonicType, Seed};
+use fastcrypto::dilithium::DilithiumKeyPair;
 use fastcrypto::ed25519::Ed25519KeyPair;
 use fastcrypto::secp256r1::{Secp256r1KeyPair, Secp256r1PrivateKey};
 use fastcrypto::{
@@ -12,6 +13,8 @@ use fastcrypto::{
     secp256k1::{Secp256k1KeyPair, Secp256k1PrivateKey},
     traits::{KeyPair, ToFromBytes},
 };
+use rand::rngs::StdRng;
+use rand::SeedableRng;
 use slip10_ed25519::derive_ed25519_private_key;
 use sui_types::{
     base_types::SuiAddress,
@@ -194,6 +197,18 @@ pub fn generate_new_key(
     derivation_path: Option<DerivationPath>,
     word_length: Option<String>,
 ) -> Result<(SuiAddress, SuiKeyPair, SignatureScheme, String), anyhow::Error> {
+    // Post-Quantum Dilithium: Random generation (no BIP39 support)
+    // 後量子 Dilithium：隨機生成（不支援 BIP39）
+    if key_scheme == SignatureScheme::Dilithium {
+        let mut rng = StdRng::from_entropy();
+        let kp = DilithiumKeyPair::generate(&mut rng);
+        let skp = SuiKeyPair::Dilithium(kp);
+        let address = SuiAddress::from(&skp.public());
+        // Return empty string for mnemonic since Dilithium doesn't support it
+        // 返回空字串作為助記詞，因為 Dilithium 不支援
+        return Ok((address, skp, key_scheme, "(Dilithium: no mnemonic - random key)".to_string()));
+    }
+
     let mnemonic = Mnemonic::new(parse_word_length(word_length)?, Language::English);
     let seed = Seed::new(&mnemonic, "");
     match derive_key_pair_from_path(seed.as_bytes(), derivation_path, &key_scheme) {

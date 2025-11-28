@@ -163,7 +163,13 @@ impl GenericSignature {
                                 .into(),
                         ))
                     }
-
+                    SignatureScheme::Dilithium => {
+                        // Dilithium signatures are not yet supported in MultiSig
+                        Err(SuiErrorKind::UnsupportedFeatureError {
+                            error: "Dilithium not yet supported in MultiSig".to_string(),
+                        }
+                        .into())
+                    }
                     _ => Err(SuiErrorKind::UnsupportedFeatureError {
                         error: "Unsupported signature scheme".to_string(),
                     }
@@ -212,6 +218,12 @@ impl GenericSignature {
                         })?)
                             .into(),
                     )),
+                    SignatureScheme::Dilithium => {
+                        // Post-Quantum Dilithium public key (1312 bytes)
+                        Ok(PublicKey::Dilithium(
+                            crate::crypto::DilithiumPublicKeyAsBytes(bytes.to_vec())
+                        ))
+                    }
                     _ => Err(SuiErrorKind::UnsupportedFeatureError {
                         error: "Unsupported signature scheme in MultiSig".to_string(),
                     }
@@ -241,7 +253,8 @@ impl ToFromBytes for GenericSignature {
             Ok(x) => match x {
                 SignatureScheme::ED25519
                 | SignatureScheme::Secp256k1
-                | SignatureScheme::Secp256r1 => Ok(GenericSignature::Signature(
+                | SignatureScheme::Secp256r1
+                | SignatureScheme::Dilithium => Ok(GenericSignature::Signature(
                     Signature::from_bytes(bytes).map_err(|_| FastCryptoError::InvalidSignature)?,
                 )),
                 SignatureScheme::MultiSig => match MultiSig::from_bytes(bytes) {
